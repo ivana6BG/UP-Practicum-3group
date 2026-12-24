@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Работа с файлове</title>
+<meta name="claude:search" content="Интерактивна визуализация на работата с файлове в C++ стъпка по стъпка. Избирате пример и с бутоните Напред и Назад виждате как курсорът на потока се движи по байтовете на файла, кой ред от кода се изпълнява, как се променят променливите и флаговете good, eof и fail. Включва четене с >>, get, getline, капана с eof(), грешни данни и clear(), seekg и tellg, писане с trunc и app. Прилича на дебъгер или симулатор на ifstream и ofstream.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#e9eaf2);--mute:light-dark(#5d6170,#9ea2b5);
+  --line:light-dark(#d9dce4,#272a3d);--panel:light-dark(#f4f5f8,#151726);
+  --blue:light-dark(#1d2bd8,#8391ff);--blue2:light-dark(#dfe2ff,#232a6b);
+  --red:light-dark(#c1121f,#ff6b74);--red2:light-dark(#fde3e5,#4a1419);
+  --skip:light-dark(#e6e8ee,#24273a);--code:light-dark(#14110f,#07080f);--codeink:#e6e7ef}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:500 clamp(32px,5vw,48px)/1.05 Spectral,Georgia,serif;margin:0 0 8px}
+h2{font:600 13px/1.3 Inter,sans-serif;color:var(--mute);margin:0 0 10px}
+.lead{margin:0;max-width:64ch;color:var(--mute)}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace}
+.scroll{overflow-x:auto}
+nav{display:flex;gap:8px;padding-block:16px 4px}
+nav button{flex:none}
+button{font:600 15px/1 Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--blue)}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+
+/* file picture */
+.file{background:var(--panel);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.fgrid{display:grid;grid-template-columns:minmax(180px,260px) minmax(0,1fr);gap:clamp(16px,3vw,40px);align-items:start}
+.editor{background:var(--bg);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.editor .bar{font-size:13px;padding:8px 12px;border-bottom:1px solid var(--line);color:var(--mute)}
+.editor pre{margin:0;padding:12px 14px;font:16px/1.7 "JetBrains Mono",monospace;min-height:84px;overflow-x:auto}
+.editor .ln{display:block;white-space:pre}
+.editor .ch{position:relative}
+.editor .nl{color:var(--mute);opacity:.55;font-size:13px}
+.editor .hl-read,.editor .hl-write{background:var(--blue2);color:var(--blue)}
+.editor .hl-skip,.editor .hl-drop{background:var(--skip)}
+.editor .hl-err{background:var(--red2);color:var(--red)}
+.editor .cur::before{content:"";position:absolute;left:-1px;top:2px;bottom:2px;width:2px;background:var(--blue)}
+.bytes{position:relative;padding:40px 28px 4px;width:max-content;--cw:clamp(40px,5.2vw,58px)}
+.row{display:flex;width:max-content;position:relative}
+.cell{width:var(--cw);flex:none;text-align:center;border:1px solid var(--line);border-left-width:0;background:var(--bg);transition:background .2s}
+.cell:first-child{border-left-width:1px;border-radius:8px 0 0 8px}
+.cell .g{display:flex;align-items:center;justify-content:center;height:clamp(48px,5.6vw,62px);font:600 clamp(18px,2.2vw,24px)/1 "JetBrains Mono",monospace}
+.cell .g.sp{color:var(--mute)}
+.cell .i{display:block;font:13px/1.8 "JetBrains Mono",monospace;color:var(--mute);border-top:1px solid var(--line)}
+.cell.eof{border-style:dashed;border-radius:0 8px 8px 0;background:transparent}
+.cell.eof .g{font-size:13px;color:var(--mute);font-weight:400}
+.cell.skip{background:repeating-linear-gradient(135deg,var(--skip) 0 6px,transparent 6px 12px)}
+.cell.read,.cell.write{background:var(--blue2)}
+.cell.read .g,.cell.write .g{color:var(--blue)}
+.cell.err{background:var(--red2)}.cell.err .g{color:var(--red)}
+.cell.drop .g{text-decoration:line-through;text-decoration-color:var(--mute)}
+.caret{position:absolute;top:0;left:calc(28px + var(--p,0) * var(--cw) + var(--cw) / 2);transform:translateX(-50%);white-space:nowrap;text-align:center;transition:left .3s ease;color:var(--blue);font:600 13px/1 Inter,sans-serif;pointer-events:none}
+.caret b{display:block;width:0;height:0;margin:6px auto 0;border:9px solid transparent;border-top:12px solid var(--blue);border-bottom:0}
+.caret.bad{color:var(--red)}.caret.bad b{border-top-color:var(--red)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;font-size:13px;color:var(--mute)}
+.key span::before{content:"";display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:6px;vertical-align:-2px;border:1px solid var(--line)}
+.key .k1::before{background:var(--blue2)}
+.key .k2::before{background:repeating-linear-gradient(135deg,var(--skip) 0 3px,transparent 3px 6px)}
+.key .k3::before{background:var(--red2)}
+
+/* stepper */
+.main{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(16px,3vw,40px)}
+.codebox{background:var(--code);color:var(--codeink);border-radius:10px;padding:12px 0;font:15px/1.75 "JetBrains Mono",monospace;overflow-x:auto}
+.codebox div{white-space:pre;padding:0 16px 0 0;display:flex}
+.codebox .n{flex:none;width:2.6em;text-align:right;padding-right:14px;color:#6b6f85;user-select:none}
+.codebox .on{background:#1d2bd8}
+.codebox .on .n{color:#c9ceff}
+.codebox .cm{color:#8b90a8}
+.note{font-size:17px;line-height:1.55;margin:0 0 14px;min-height:5.2em}
+.note.warn{color:var(--red)}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:22px}
+.ctrl .count{color:var(--mute);font-size:14px;margin-left:auto}
+#next{background:var(--blue);border-color:var(--blue);color:#fff}
+.state{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px}
+.vars{display:grid;gap:4px;font:15px/1.5 "JetBrains Mono",monospace}
+.vars div{display:flex;justify-content:space-between;gap:12px;padding:4px 10px;border-radius:6px;background:var(--panel)}
+.vars div.ch{background:var(--blue2);color:var(--blue)}
+.vars .none{color:var(--mute);font-family:Inter,sans-serif;font-size:14px;background:none;padding:0}
+.flags{display:grid;gap:6px;font:15px/1.4 "JetBrains Mono",monospace}
+.flags div{display:flex;align-items:center;gap:10px}
+.flags i{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);flex:none}
+.flags .t i{background:var(--blue);border-color:var(--blue)}
+.flags .t.bad i{background:var(--red);border-color:var(--red)}
+.flags span{margin-left:auto;color:var(--mute)}
+.console{background:var(--code);color:var(--codeink);border-radius:8px;padding:10px 12px;font:15px/1.5 "JetBrains Mono",monospace;min-height:44px;white-space:pre-wrap}
+.console:empty::before{content:"(празно)";color:#6b6f85}
+.foot{color:var(--mute);font-size:14px}
+@media(max-width:760px){.fgrid,.main{grid-template-columns:minmax(0,1fr)}.note{min-height:0}}
+@media(prefers-reduced-motion:reduce){.caret,.cell{transition:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>Работа с файлове</h1>
+  <p class="lead">Изберете пример и вървете стъпка по стъпка: виждате кой ред се изпълнява, докъде е стигнал курсорът във файла и какво става с променливите и със състоянието на потока.</p>
+  <nav class="scroll" id="tabs" aria-label="Примери"></nav>
+</div></header>
+
+<section class="file band" aria-label="Файлът">
+  <div class="wrap fgrid">
+    <div>
+      <h2>Както го виждаме в редактора</h2>
+      <div class="editor"><div class="bar mono" id="fname"></div><pre id="ed"></pre></div>
+    </div>
+    <div>
+      <h2>Какво реално има на диска: байт по байт</h2>
+      <div class="scroll"><div class="bytes" id="bytes"></div></div>
+      <div class="key"><span class="k1">прочетено / записано на тази стъпка</span><span class="k2">прескочено или изхвърлено</span><span class="k3">не може да се прочете</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band"><div class="wrap main">
+  <div>
+    <h2>Код</h2>
+    <div class="codebox" id="code"></div>
+  </div>
+  <div>
+    <h2>Какво се случва</h2>
+    <p class="note" id="note" aria-live="polite"></p>
+    <div class="ctrl">
+      <button id="prev">← Назад</button>
+      <button id="next">Напред →</button>
+      <button id="play">Пусни</button>
+      <button id="reset">Отначало</button>
+      <span class="count" id="count"></span>
+    </div>
+    <div class="state">
+      <div><h2>Променливи</h2><div class="vars" id="vars"></div></div>
+      <div><h2 id="sname">Състояние на потока</h2><div class="flags" id="flags"></div></div>
+    </div>
+    <h2 style="margin-top:20px">Конзола (std::cout)</h2>
+    <div class="console" id="out"></div>
+  </div>
+</div></section>
+
+<footer class="band"><div class="wrap foot">
+  Поведението е проверено с g++ (C++17). Стрелките ← и → на клавиатурата също местят стъпките.
+</div></footer>
+
+<script>
+{
+const ws = c => c === ' ' || c === '\n' || c === '\t';
+const nm = c => c === ' ' ? 'интервал' : c === '\n' ? "'\\n'" : c === '\t' ? "'\\t'" : `'${c}'`;
+const skipText = (t, a, b) => b > a ? `прескача ${[...t.slice(a, b)].map(nm).join(', ')}, ` : '';
+
+/* simulated input stream */
+class In {
+  constructor(t) { this.t = t; this.p = 0; this.eof = false; this.fail = false; }
+  skip() { const a = this.p; while (this.p < this.t.length && ws(this.t[this.p])) this.p++; return [a, this.p]; }
+  num() {
+    if (this.fail) return { noop: true };
+    const sk = this.skip();
+    if (this.p >= this.t.length) { this.eof = this.fail = true; return { sk }; }
+    const s = this.p;
+    while (this.p < this.t.length && /\d/.test(this.t[this.p])) this.p++;
+    if (this.p === s) { this.fail = true; return { sk, bad: s }; }
+    if (this.p >= this.t.length) this.eof = true;
+    return { ok: true, sk, rd: [s, this.p], val: +this.t.slice(s, this.p) };
+  }
+  word() {
+    if (this.fail) return { noop: true };
+    const sk = this.skip();
+    if (this.p >= this.t.length) { this.eof = this.fail = true; return { sk }; }
+    const s = this.p;
+    while (this.p < this.t.length && !ws(this.t[this.p])) this.p++;
+    if (this.p >= this.t.length) this.eof = true;
+    return { ok: true, sk, rd: [s, this.p], val: this.t.slice(s, this.p) };
+  }
+  get() {
+    if (this.fail) return { noop: true };
+    if (this.p >= this.t.length) { this.eof = this.fail = true; return {}; }
+    return { ok: true, rd: [this.p, this.p + 1], val: this.t[this.p++] };
+  }
+  getline() {
+    if (this.fail) return { noop: true };
+    const s = this.p;
+    while (this.p < this.t.length && this.t[this.p] !== '\n') this.p++;
+    const rd = [s, this.p], val = this.t.slice(s, this.p);
+    if (this.p < this.t.length) { this.p++; return { ok: true, rd, val, drop: this.p - 1 }; }
+    this.eof = true;
+    if (!val) { this.fail = true; return { val: '' }; }
+    return { ok: true, rd, val };
+  }
+  seek(off, dir) {
+    this.eof = false;
+    if (this.fail) return false;
+    this.p = (dir === 'end' ? this.t.length : dir === 'cur' ? this.p : 0) + off;
+    return true;
+  }
+  tell() { return this.fail ? -1 : this.p; }
+}
+
+/* step recorder */
+function rec(text, stream) {
+  const r = { st: new In(text), text, v: {}, out: '', steps: [], stream, wp: null };
+  r.step = (line, note, hl = [], extra = {}) => r.steps.push({
+    line, note, hl, text: r.text, out: r.out, v: { ...r.v },
+    p: r.wp ?? r.st.p, eof: r.st.eof, fail: r.st.fail, ...extra });
+  return r;
+}
+const H = (a, b, k) => ({ a, b, k });
+const hlOf = (r, k = 'read') => [...(r.sk ? [H(...r.sk, 'skip')] : []), ...(r.rd ? [H(...r.rd, k)] : [])];
+const q = s => `"${s}"`;
+const ch = c => `'${c === '\n' ? '\\n' : c}'`;
+
+const scenarios = [
+{
+  id: 'read', name: 'Четене с >>', file: 'numbers.txt', text: '10 20\n30\n',
+  code: ['std::ifstream in("numbers.txt");', 'int x, sum = 0;', '', 'while (in >> x) {', '    sum += x;', '}', 'std::cout << sum;'],
+  run(s) {
+    s.step(0, 'Файлът е отворен. Потокът пази курсор, който сочи откъде ще стане следващото четене. В началото той е на позиция 0.');
+    s.v.x = '?'; s.v.sum = 0;
+    s.step(1, 'Създаваме променливите. x още няма стойност.');
+    for (;;) {
+      const r = s.st.num();
+      if (r.ok) {
+        s.v.x = r.val;
+        s.step(3, `>> ${skipText(s.text, ...r.sk)}чете символите ${q(s.text.slice(...r.rd))} и ги превръща в числото ${r.val}. Курсорът спира веднага след тях. Четенето успя, значи условието е true.`, hlOf(r));
+        s.v.sum += r.val;
+        s.step(4, `sum = ${s.v.sum - r.val} + ${r.val} = ${s.v.sum}`);
+      } else {
+        s.step(3, `>> ${skipText(s.text, ...r.sk)}и стига края на файла. Няма какво да прочете, затова се вдигат флаговете eof и fail. Потокът вече се оценява като false и цикълът спира.`, hlOf(r), { bad: true });
+        break;
+      }
+    }
+    s.out += s.v.sum;
+    s.step(6, `Извеждаме ${s.v.sum}. Всяко число е прочетено точно веднъж.`);
+  }
+},
+{
+  id: 'eof', name: 'Капанът с eof()', file: 'numbers.txt', text: '10 20\n30\n',
+  code: ['std::ifstream in("numbers.txt");', 'int x = 0, sum = 0;', '', 'while (!in.eof()) {   // ГРЕШНО', '    in >> x;', '    sum += x;', '}', 'std::cout << sum;'],
+  run(s) {
+    s.step(0, 'Същият файл, но този път проверяваме eof() преди всяко четене. Изглежда логично, но...');
+    s.v.x = 0; s.v.sum = 0;
+    s.step(1, 'x = 0, sum = 0.');
+    for (;;) {
+      if (s.st.eof) { s.step(3, 'Чак сега eof() е true и цикълът спира. Но последното число вече е добавено два пъти.', [], { bad: true }); break; }
+      const left = s.text.slice(s.st.p);
+      s.step(3, `eof() е false, влизаме в цикъла.${s.st.p > 0 && /^\s+$/.test(left) ? ` Във файла е останал само ${[...left].map(nm).join(', ')}, но краят още не е „докоснат“: eof() става true едва СЛЕД неуспешен опит за четене.` : ''}`, [], { warnIf: s.st.p > 0 && /^\s+$/.test(left) });
+      const r = s.st.num();
+      if (r.ok) {
+        s.v.x = r.val;
+        s.step(4, `>> ${skipText(s.text, ...r.sk)}чете ${q(s.text.slice(...r.rd))} → x = ${r.val}.`, hlOf(r));
+        s.v.sum += s.v.x;
+        s.step(5, `sum = ${s.v.sum}`);
+      } else {
+        s.step(4, `>> ${skipText(s.text, ...r.sk)}стига края и НЕ успява. x не се променя и остава ${s.v.x}. Вдигат се eof и fail.`, hlOf(r), { bad: true });
+        s.v.sum += s.v.x;
+        s.step(5, `Никой не проверява дали четенето е успяло, затова sum += x се изпълнява пак: ${s.v.x} е добавено ВТОРИ път и sum = ${s.v.sum}.`, [], { warn: true });
+      }
+    }
+    s.out += s.v.sum;
+    s.step(7, `Извежда ${s.v.sum} вместо 60. Решението е while (in >> x): проверяваме резултата от самото четене.`, [], { warn: true });
+  }
+},
+{
+  id: 'getline', name: '>>, get и getline', file: 'text.txt', text: '  hi there\nbye\n',
+  code: ['std::ifstream in("text.txt");', 'char word[100], c, line[100];', '', 'in >> word;', 'in.get(c);', 'in.getline(line, 100);', 'in.getline(line, 100);', 'in.getline(line, 100);'],
+  run(s) {
+    s.step(0, 'Трите начина за четене третират интервалите и новите редове по различен начин.');
+    s.v.word = '?'; s.v.c = '?'; s.v.line = '?';
+    s.step(1, 'Два масива за низове и един символ.');
+    let r = s.st.word(); s.v.word = q(r.val);
+    s.step(3, `>> ${skipText(s.text, ...r.sk)}после чете до първия whitespace: word = "${r.val}". Интервалът след думата НЕ се прочита, той остава в потока.`, hlOf(r));
+    r = s.st.get(); s.v.c = ch(r.val);
+    s.step(4, `get чете точно един символ, какъвто и да е, без да прескача нищо. Затова c = ${nm(r.val)}.`, hlOf(r));
+    r = s.st.getline(); s.v.line = q(r.val);
+    s.step(5, `getline чете до '\\n': line = "${r.val}". Самият '\\n' се изважда от потока и се изхвърля, затова курсорът вече е в началото на следващия ред.`, [...hlOf(r), H(r.drop, r.drop + 1, 'drop')]);
+    r = s.st.getline(); s.v.line = q(r.val);
+    s.step(6, `Следващият ред: line = "${r.val}".`, [...hlOf(r), H(r.drop, r.drop + 1, 'drop')]);
+    r = s.st.getline(); s.v.line = q(r.val);
+    s.step(7, 'Няма повече символи. getline не прочита нищо, записва празен низ в line и вдига eof и fail. Така while (in.getline(line, 100)) разбира, че редовете са свършили.', [], { bad: true });
+  }
+},
+{
+  id: 'fail', name: 'Грешни данни и clear()', file: 'data.txt', text: '12 abc 7',
+  code: ['std::ifstream in("data.txt");', 'int x = 0;', 'char w[10];', '', 'in >> x;', 'in >> x;', 'in >> x;', 'in.clear();', 'in >> w;', 'in >> x;'],
+  run(s) {
+    s.step(0, 'Във файла има число, после дума, после пак число. Нека се опитаме да четем само числа.');
+    s.v.x = 0; s.step(1, 'x = 0.');
+    s.v.w = '?'; s.step(2, 'Масив за дума.');
+    let r = s.st.num(); s.v.x = r.val;
+    s.step(4, `Чете ${q(s.text.slice(...r.rd))} → x = 12. Успех.`, hlOf(r));
+    r = s.st.num(); s.v.x = 0;
+    s.step(5, `>> ${skipText(s.text, ...r.sk)}след което среща 'a'. Буква не може да е част от число, затова четенето се проваля: вдига се fail. Курсорът остава ПРЕД 'a', а x става 0 (от C++11 насам).`, [...hlOf(r), H(r.bad, r.bad + 1, 'err')], { bad: true });
+    r = s.st.num();
+    s.step(6, 'Потокът е в състояние fail, затова тази операция изобщо не се изпълнява. Курсорът не мърда, x не се променя. Така ще е с ВСЯКО следващо четене, докато не изчистим флага.', [], { bad: true, warn: true });
+    s.st.fail = false;
+    s.step(7, 'clear() нулира флаговете и потокът отново е good. Курсорът НЕ се мести: проблемната дума още е там.');
+    r = s.st.word(); s.v.w = q(r.val);
+    s.step(8, `Този път четем като низ: w = "${r.val}". Минахме през проблемната дума.`, hlOf(r));
+    r = s.st.num(); s.v.x = r.val;
+    s.step(9, `x = ${r.val}. Докато е четял цифрите, потокът е стигнал края на файла, затова eof() е true. Но fail() е false: четенето е УСПЯЛО. Още една причина да проверяваме резултата от четенето, а не eof().`, hlOf(r));
+  }
+},
+{
+  id: 'seek', name: 'seekg и tellg', file: 'hello.txt', text: 'Hello\nWorld',
+  code: ['std::ifstream in("hello.txt");', 'char c;', '', 'in.seekg(6);', 'in.get(c);', 'std::cout << in.tellg() << \' \';', 'in.seekg(-4, std::ios::end);', 'in.get(c);', 'in.seekg(0, std::ios::end);', 'std::cout << in.tellg() << \' \';', 'in.get(c);', 'in.seekg(0);', 'in.clear();', 'in.seekg(0);', 'in.get(c);'],
+  run(s) {
+    s.step(0, 'Курсорът не е задължително да върви само напред: seekg го мести, където поискаме, а tellg казва къде е.');
+    s.v.c = '?'; s.step(1, 'Символ за четене.');
+    s.st.seek(6);
+    s.step(3, 'seekg(6) мести курсора директно на позиция 6, пред буквата W.');
+    let r = s.st.get(); s.v.c = ch(r.val);
+    s.step(4, `get чете ${nm(r.val)} и курсорът се премества на 7.`, hlOf(r));
+    s.out += s.st.tell() + ' ';
+    s.step(5, 'tellg() връща текущата позиция: 7.');
+    s.st.seek(-4, 'end');
+    s.step(6, 'seekg(-4, std::ios::end): 4 позиции преди края. Краят е 11, значи 11 − 4 = 7.');
+    r = s.st.get(); s.v.c = ch(r.val);
+    s.step(7, `get чете ${nm(r.val)}.`, hlOf(r));
+    s.st.seek(0, 'end');
+    s.step(8, 'seekg(0, std::ios::end) поставя курсора точно в края, след последния байт.');
+    s.out += s.st.tell() + ' ';
+    s.step(9, 'tellg() връща 11, колкото байта има във файла.');
+    r = s.st.get();
+    s.step(10, 'Опит за четене в края: неуспех, вдигат се eof и fail. c не се променя.', [], { bad: true });
+    s.st.seek(0);
+    s.step(11, 'seekg изчиства eof, но потокът е още в fail, затова курсорът НЕ се мести! Без clear() seekg не прави нищо.', [], { bad: true, warn: true });
+    s.st.fail = false;
+    s.step(12, 'clear() нулира флаговете.');
+    s.st.seek(0);
+    s.step(13, 'Сега seekg(0) вече работи и курсорът е в началото.');
+    r = s.st.get(); s.v.c = ch(r.val);
+    s.step(14, `get чете ${nm(r.val)}. Четем файла отначало.`, hlOf(r));
+  }
+},
+{
+  id: 'write', name: 'Писане: trunc и app', file: 'log.txt', text: 'old\n', stream: 'out',
+  code: ['// log.txt вече съдържа "old\\n"', 'std::ofstream out("log.txt");', 'out << "Hi " << 42 << \'\\n\';', 'out.close();', '', 'std::ofstream app("log.txt", std::ios::app);', 'app << "bye\\n";'],
+  run(s) {
+    s.wp = 0;
+    s.step(0, 'Преди програмата файлът вече съдържа един ред: "old".');
+    s.text = ''; s.wp = 0;
+    s.step(1, 'ofstream по подразбиране отваря в режим trunc: старото съдържание изчезва ВЕДНАГА при отварянето, още преди да сме записали каквото и да е. Файлът вече е празен.');
+    const w = (line, str, note) => { const a = s.text.length; s.text += str; s.wp = s.text.length; s.step(line, note, [H(a, s.text.length, 'write')]); };
+    w(2, 'Hi ', '<< "Hi " записва трите символа, а курсорът за писане отива след тях.');
+    w(2, '42', '<< 42: числото се записва като ТЕКСТ, тоест като два символа \'4\' и \'2\', а не като един байт със стойност 42.');
+    w(2, '\n', "<< '\\n' записва символа за нов ред. В редактора виждаме нов ред, на диска е просто още един байт.");
+    s.step(3, 'close() изпраща всичко към диска и затваря файла.');
+    s.wp = s.text.length;
+    s.step(5, 'С std::ios::app съдържанието се запазва и всеки запис отива в края на файла.');
+    w(6, 'bye\n', 'Новият текст се долепя след старото. Нищо не е изтрито.');
+  }
+}];
+
+for (const sc of scenarios) { const r = rec(sc.text, sc.stream); sc.run(r); sc.steps = r.steps; }
+
+/* rendering */
+const $ = id => document.getElementById(id);
+let sc = scenarios[0], i = 0, timer = null;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const glyph = c => c === '\n' ? '\\n' : c === ' ' ? '␣' : c === '\t' ? '\\t' : c;
+const kindAt = (hl, k) => { const h = hl.find(h => k >= h.a && k < h.b); return h ? h.k : ''; };
+
+$('tabs').innerHTML = scenarios.map(s => `<button data-id="${s.id}">${esc(s.name)}</button>`).join('');
+
+function draw() {
+  const st = sc.steps[i], prev = sc.steps[i - 1];
+  const text = st.text, n = text.length;
+  for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.id === sc.id);
+  $('fname').textContent = sc.file;
+
+  /* bytes */
+  let cells = '';
+  for (let k = 0; k < n; k++) {
+    const c = text[k];
+    cells += `<div class="cell ${kindAt(st.hl, k)}"><span class="g${c === ' ' || c === '\n' ? ' sp' : ''}">${esc(glyph(c))}</span><span class="i">${k}</span></div>`;
+  }
+  cells += `<div class="cell eof"><span class="g">край</span><span class="i">${n}</span></div>`;
+  const out = sc.stream === 'out';
+  $('bytes').innerHTML = `<div class="caret${st.bad ? ' bad' : ''}" style="--p:${st.p}">${out ? 'tellp' : 'tellg'} = ${st.p}<b></b></div><div class="row">${cells}</div>`;
+
+  /* editor */
+  let ed = '<span class="ln">', k = 0;
+  for (; k < n; k++) {
+    const c = text[k], cls = `ch ${kindAt(st.hl, k) ? 'hl-' + kindAt(st.hl, k) : ''}${k === st.p ? ' cur' : ''}`;
+    ed += c === '\n' ? `<span class="${cls} nl">↵</span></span><span class="ln">` : `<span class="${cls}">${esc(c)}</span>`;
+  }
+  ed += `<span class="ch${k === st.p ? ' cur' : ''}">&#8203;</span></span>`;
+  $('ed').innerHTML = ed;
+
+  /* code */
+  $('code').innerHTML = sc.code.map((l, j) => {
+    const cm = l.indexOf('//');
+    const body = cm >= 0 ? esc(l.slice(0, cm)) + `<span class="cm">${esc(l.slice(cm))}</span>` : esc(l);
+    return `<div class="${j === st.line ? 'on' : ''}"><span class="n">${j + 1}</span>${body || ' '}</div>`;
+  }).join('');
+
+  $('note').textContent = st.note;
+  $('note').className = 'note' + (st.warn || st.warnIf ? ' warn' : '');
+  $('count').textContent = `Стъпка ${i + 1} от ${sc.steps.length}`;
+  $('prev').disabled = i === 0;
+  $('next').disabled = i === sc.steps.length - 1;
+
+  /* vars */
+  const keys = Object.keys(st.v);
+  $('vars').innerHTML = keys.length ? keys.map(k => `<div class="${prev && prev.v[k] !== st.v[k] ? 'ch' : ''}"><span>${esc(k)}</span><span>${esc(st.v[k])}</span></div>`).join('') : '<div class="none">Няма променливи в този пример.</div>';
+
+  /* flags */
+  const good = !st.eof && !st.fail;
+  const name = out ? (st.line >= 5 ? 'app' : 'out') : 'in';
+  $('sname').textContent = `Състояние на потока ${name}`;
+  const f = [[`${name}.good()`, good, false], [`${name}.eof()`, st.eof, true], [`${name}.fail()`, st.fail, true], [`if (${name})`, !st.fail, false]];
+  $('flags').innerHTML = f.map(([l, v, bad]) => `<div class="${v ? 't' : ''}${v && bad ? ' bad' : ''}"><i></i>${esc(l)}<span>${v}</span></div>`).join('');
+
+  $('out').textContent = st.out;
+}
+
+function go(n) { i = Math.max(0, Math.min(sc.steps.length - 1, n)); draw(); }
+function pick(id, step = 0) {
+  stop(); sc = scenarios.find(s => s.id === id) || scenarios[0]; i = 0; go(step);
+  try { if (location.hash.slice(1) !== sc.id) history.replaceState(null, '', '#' + sc.id); } catch (e) {}
+}
+function stop() { clearInterval(timer); timer = null; $('play').textContent = 'Пусни'; }
+function play() {
+  if (timer) return stop();
+  if (i === sc.steps.length - 1) go(0);
+  $('play').textContent = 'Пауза';
+  timer = setInterval(() => { if (i >= sc.steps.length - 1) stop(); else go(i + 1); }, 1600);
+}
+
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) pick(b.dataset.id); });
+$('prev').addEventListener('click', () => { stop(); go(i - 1); });
+$('next').addEventListener('click', () => { stop(); go(i + 1); });
+$('reset').addEventListener('click', () => { stop(); go(0); });
+$('play').addEventListener('click', play);
+addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea')) return;
+  if (e.key === 'ArrowRight') { stop(); go(i + 1); }
+  if (e.key === 'ArrowLeft') { stop(); go(i - 1); }
+});
+addEventListener('hashchange', () => { if (location.hash.slice(1) !== sc.id) pick(location.hash.slice(1)); });
+
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ id: sc.id, i }));
+const start = d => pick(d?.id || location.hash.slice(1) || 'read', d?.i || 0);
+hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
+}
+</script>
+</body>
+</html>
